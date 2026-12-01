@@ -1,6 +1,5 @@
 use std::{cell::RefCell, sync::LazyLock};
 
-use candid::Principal;
 use ic_chain_fusion_signer_api::types::{Config, InitArg};
 use ic_papi_guard::guards::any::{PaymentGuard, VendorPaymentConfig};
 use ic_stable_structures::{
@@ -57,21 +56,15 @@ pub fn set_config(arg: InitArg) {
     });
 }
 
-pub static PAYMENT_GUARD: LazyLock<PaymentGuard<5>> = LazyLock::new(|| PaymentGuard {
+/// The payment types the signer accepts.
+///
+/// Each of them adds the fee to the signer's cycle balance, which pays for the threshold
+/// signatures. The ICRC-2 token payment types are not accepted: they credit the fee to an
+/// account on a ledger, and the signer pays for its work from its cycle balance only.
+pub static PAYMENT_GUARD: LazyLock<PaymentGuard<3>> = LazyLock::new(|| PaymentGuard {
     supported: [
         VendorPaymentConfig::AttachedCycles,
         VendorPaymentConfig::CallerPaysIcrc2Cycles,
         VendorPaymentConfig::PatronPaysIcrc2Cycles,
-        VendorPaymentConfig::CallerPaysIcrc2Tokens {
-            ledger: payment_ledger(),
-        },
-        VendorPaymentConfig::PatronPaysIcrc2Tokens {
-            ledger: payment_ledger(),
-        },
     ],
 });
-
-/// Provides the canister id of the ledger used for payments.
-pub fn payment_ledger() -> Principal {
-    read_config(|config| config.cycles_ledger)
-}
