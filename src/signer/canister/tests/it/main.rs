@@ -5,5 +5,6 @@ mod canister_status;
 mod eth;
 mod ingress_limits;
 mod input_limits;
+mod payment_types;
 mod schnorr;
 mod utils;
