@@ -8,6 +8,9 @@ ignore=[
   # We can therefore ignore timing attack advisories.
   "RUSTSEC-2024-0344",
   "RUSTSEC-2023-0071",
+  "RUSTSEC-2026-0387",
+  # curve25519-dalek is only used by the tests, through ed25519-dalek 2, which does not support the fixed curve25519-dalek 5.
+  "RUSTSEC-2026-0620",
   # To quote: serde-cbor is old but continues to be correct and the best available for our purposes.
   # Note: ciborium is the shiny new alternative but it is not a drop in replacement for serde-cbor.
   "RUSTSEC-2021-0127",
