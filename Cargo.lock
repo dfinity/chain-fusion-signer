@@ -836,7 +836,7 @@ dependencies = [
 
 [[package]]
 name = "example_backend"
-version = "0.5.2"
+version = "0.6.0"
 dependencies = [
  "candid",
  "ic-cdk 0.20.3",
@@ -1402,7 +1402,7 @@ dependencies = [
 
 [[package]]
 name = "ic-chain-fusion-signer-api"
-version = "0.5.2"
+version = "0.6.0"
 dependencies = [
  "candid",
  "ic-canister-sig-creation",
@@ -2926,7 +2926,7 @@ dependencies = [
 
 [[package]]
 name = "signer"
-version = "0.5.2"
+version = "0.6.0"
 dependencies = [
  "assert_matches",
  "bitcoin",
@@ -3162,7 +3162,7 @@ dependencies = [
 
 [[package]]
 name = "test_proxy"
-version = "0.5.2"
+version = "0.6.0"
 dependencies = [
  "candid",
  "ic-cdk 0.20.3",
