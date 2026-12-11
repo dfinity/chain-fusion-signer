@@ -40,7 +40,8 @@ done
 
 # Download PocketIC server
 
-POCKET_IC_SERVER_PATH="target/pocket-ic-${POCKET_IC_SERVER_VERSION}"
+# The server only runs under the name `pocket-ic` or `pocket-ic-server`.
+POCKET_IC_SERVER_PATH="target/pocket-ic"
 
 if [ ! -d "target" ]; then
   mkdir "target"
@@ -55,13 +56,13 @@ else
   exit 1
 fi
 
-if [ ! -f "$POCKET_IC_SERVER_PATH" ]; then
+if "$POCKET_IC_SERVER_PATH" --version 2>/dev/null | grep -wq "$POCKET_IC_SERVER_VERSION"; then
+  echo "PocketIC server $POCKET_IC_SERVER_VERSION already exists, skipping download."
+else
   echo "Downloading PocketIC."
   curl -sSL https://github.com/dfinity/pocketic/releases/download/${POCKET_IC_SERVER_VERSION}/pocket-ic-x86_64-${PLATFORM}.gz -o ${POCKET_IC_SERVER_PATH}.gz
-  gunzip ${POCKET_IC_SERVER_PATH}.gz
+  gunzip -f ${POCKET_IC_SERVER_PATH}.gz
   chmod +x ${POCKET_IC_SERVER_PATH}
-else
-  echo "PocketIC server already exists, skipping download."
 fi
 
 export POCKET_IC_BIN="${PWD}/${POCKET_IC_SERVER_PATH}"
