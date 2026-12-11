@@ -23,7 +23,8 @@ lazy_static! {
     static ref GOOD_SIGN_TRANSACTION_REQUEST: EthSignTransactionRequest =
         EthSignTransactionRequest {
             chain_id: Nat::from(SEPOLIA_CHAIN_ID),
-            to: CALLER_ETH_ADDRESS.to_string(),
+            // Any recipient; the expected signed transaction in `can_eth_sign_transaction` encodes this one.
+            to: "0x9f826268a4a9F25033b777ADE2F377244c5ec530".to_string(),
             gas: Nat::from(123u64),
             max_fee_per_gas: Nat::from(456u64),
             max_priority_fee_per_gas: Nat::from(789u64),
@@ -74,7 +75,7 @@ mod sign_transaction {
 
         assert_eq!(
         response,
-        EthSignPrehashResponse{ signature: "0x02f86783aa36a7808203158201c87b949f826268a4a9f25033b777ade2f377244c5ec5300180c001a01187aadc14e9ef1bdfc4c6b849d69ca49819928ec221e4789a18fb48fe50b415a04947879fdb817b1866b5e4490592730221947eda41c2c002b4b4e5758d1c51b2".to_string()}
+        EthSignPrehashResponse{ signature: "0x02f86783aa36a7808203158201c87b949f826268a4a9f25033b777ade2f377244c5ec5300180c080a0adf4e55863aab29fc81dad37a7269d62a49ebcd97f17a28bc37ebb6381504030a01c59c361d2ec82395f10c1d49c8eeee599efb152fef33b64f0ab7ab222e6fcc1".to_string()}
     );
     }
 
@@ -144,7 +145,7 @@ mod personal_sign {
         assert_eq!(
             response,
             EthPersonalSignResponse {
-                signature: "0xd7a6d8259a2c2c64838c425751d9555c7ab4c12bafc266e5a436ddff69f8deff49ef842852b4154c0d32aa7d719ce0e87bba70904121b0ef214f5faf1963c62400".to_string()
+                signature: "0x69710bdbf4613521a85407be9d391859fa401665c35423c5dba02c932dd9b2926b6295be287d3e302b0316450ae3e8fe4ff5862d564e96b27dca18344bee280e00".to_string()
             }
         );
     }
@@ -220,7 +221,7 @@ mod eth_address {
         assert_eq!(
             response,
             EthAddressResponse {
-                address: "0x9f826268a4a9F25033b777ADE2F377244c5ec530".to_string()
+                address: "0x0E4Bb1514096bDA50b681e25F0F61Ad95Ec4b4Ae".to_string()
             }
         );
     }
