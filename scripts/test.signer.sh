@@ -1,6 +1,6 @@
 #!/bin/bash
 
-POCKET_IC_SERVER_VERSION=13.0.0
+POCKET_IC_SERVER_VERSION=16.1.0
 UPGRADE_VERSIONS="v0.0.13,v0.0.19,v0.0.25"
 SIGNER_CANISTER_WASM="signer.wasm"
 
@@ -40,7 +40,7 @@ done
 
 # Download PocketIC server
 
-POCKET_IC_SERVER_PATH="target/pocket-ic"
+POCKET_IC_SERVER_PATH="target/pocket-ic-${POCKET_IC_SERVER_VERSION}"
 
 if [ ! -d "target" ]; then
   mkdir "target"
