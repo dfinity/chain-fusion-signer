@@ -1,4 +1,6 @@
 name: Deploy to Staging
+# Name each run after what it deploys: the release tag, or the ref of a manual run.
+run-name: Deploy ${{ github.event.workflow_run.head_branch || github.ref_name }} to staging
 on:
   # Auto-deploy a release: when the Release workflow has built the artifacts
   # for a v* tag, deploy exactly those artifacts to staging.
