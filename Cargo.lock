@@ -1471,8 +1471,9 @@ dependencies = [
 
 [[package]]
 name = "ic-cycles-ledger-client"
-version = "0.2.0-alpha.1.1"
-source = "git+https://github.com/dfinity/papi?rev=a102b459e2a7ab17de247ab68025428ea68c12e5#a102b459e2a7ab17de247ab68025428ea68c12e5"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f914fb04adaee7add8e9f7470ba7d29a8149e7256ce53ed3b0020b56fe8462e3"
 dependencies = [
  "candid",
  "ic-cdk 0.20.3",
@@ -1547,8 +1548,9 @@ checksum = "36e10842d8cc059a437567811d966cd8fab06e79d3382e4535db2a501cadb192"
 
 [[package]]
 name = "ic-papi-api"
-version = "0.2.0-alpha.1.1"
-source = "git+https://github.com/dfinity/papi?rev=a102b459e2a7ab17de247ab68025428ea68c12e5#a102b459e2a7ab17de247ab68025428ea68c12e5"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ba32c87818df0e343b6ed437149f6f5e23c7f451e829ef88b300bc460f200b5c"
 dependencies = [
  "candid",
  "hex",
@@ -1560,8 +1562,9 @@ dependencies = [
 
 [[package]]
 name = "ic-papi-guard"
-version = "0.2.0-alpha.1.1"
-source = "git+https://github.com/dfinity/papi?rev=a102b459e2a7ab17de247ab68025428ea68c12e5#a102b459e2a7ab17de247ab68025428ea68c12e5"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e5ee374f7e862e222bd1dbb2a7cd3ca6ca9b0d9f0e3dc37ff6b8a5bef38de0ba"
 dependencies = [
  "candid",
  "ic-cdk 0.20.3",
