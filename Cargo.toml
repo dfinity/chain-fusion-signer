@@ -26,18 +26,18 @@ getrandom = { version = "0.2", features = ["custom"] }
 hex = "0.4"
 k256 = "0.13"
 lazy_static = "1.5.0"
-pocket-ic = "13.0.0"
+pocket-ic = "16.1.0"
 pretty_assertions = "1.4.1"
 bitcoin = "0.32.100"
 strum = "0.28.0"
 strum_macros = "0.28.0"
 ic-chain-fusion-signer-api = { path = "src/signer/api" }
-ic-papi-api = { git = "https://github.com/dfinity/papi", rev = "a102b459e2a7ab17de247ab68025428ea68c12e5" }
-ic-papi-guard = { git = "https://github.com/dfinity/papi", rev = "a102b459e2a7ab17de247ab68025428ea68c12e5" }
+ic-papi-api = "0.2.0"
+ic-papi-guard = "0.2.0"
 ed25519-dalek = "2.2.0"
 signature = "2.2"
 
 # START papi dependencies
 ic-ledger-types = "0.16.0"
-ic-cycles-ledger-client = { git = "https://github.com/dfinity/papi", rev = "a102b459e2a7ab17de247ab68025428ea68c12e5" }
+ic-cycles-ledger-client = "0.2.0"
 # END papi dependencies
