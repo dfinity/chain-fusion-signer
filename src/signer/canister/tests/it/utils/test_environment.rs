@@ -57,6 +57,7 @@ impl Default for TestSetup {
                 .with_application_subnet()
                 .with_ii_subnet()
                 .with_nns_subnet()
+                .with_test_threshold_keys_subnet()
                 .build(),
         );
         let cycles_ledger_canister_id = pic
