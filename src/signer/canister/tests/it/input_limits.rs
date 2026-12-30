@@ -8,10 +8,7 @@
 
 use candid::{decode_one, encode_args, Nat};
 use ic_chain_fusion_signer_api::{
-    limits::{
-        MAX_DERIVATION_PATH_BYTES, MAX_DERIVATION_PATH_ELEMENTS, MAX_KEY_NAME_BYTES,
-        MAX_PUBLIC_KEY_ARG_BYTES,
-    },
+    limits::{MAX_DERIVATION_PATH_BYTES, MAX_DERIVATION_PATH_ELEMENTS, MAX_KEY_NAME_BYTES},
     methods::SignerMethods,
 };
 use ic_papi_api::principal2account;
@@ -345,15 +342,14 @@ fn call_from_canister(
 
 /// A canister caller cannot make the signer forward an oversized derivation path.
 ///
-/// Message inspection runs only for ingress, so it cannot protect against a path sent from
-/// another canister.  This sends one well over the ingress limit, which ingress would refuse
-/// outright, and checks the method itself rejects it: a typed `InvalidArgument` can only come
-/// from the method, so it proves the call got past inspection and was stopped anyway.
+/// Message inspection runs only for ingress.  This sends a path one byte over the limit, in an
+/// argument within the method's size limit, from another canister and checks the method itself
+/// rejects it: a typed `InvalidArgument` can only come from the method.
 #[test]
 fn oversized_derivation_path_from_a_canister_is_rejected() {
     let test_env = TestSetup::default();
     let proxy = deploy_proxy(&test_env);
-    let path = vec![ByteBuf::from(vec![0u8; 2 * MAX_PUBLIC_KEY_ARG_BYTES])];
+    let path = oversized_path();
     // No payment: the check runs before payment is taken, so none is needed to reach it.
     let payment: Option<PaymentType> = None;
 
@@ -362,14 +358,6 @@ fn oversized_derivation_path_from_a_canister_is_rejected() {
         derivation_path: path.clone(),
         key_id: schnorr_key_id(),
     };
-    // The same request over ingress never reaches the method.
-    let over_ingress = test_env
-        .signer
-        .schnorr_public_key(test_env.user, &schnorr_arg, &payment);
-    assert!(
-        over_ingress.is_err(),
-        "Over ingress, message inspection should refuse this request, got: {over_ingress:?}"
-    );
     let reply = call_from_canister(
         &test_env,
         &proxy,

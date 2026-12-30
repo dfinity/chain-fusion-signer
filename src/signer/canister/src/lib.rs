@@ -9,7 +9,11 @@ use ic_cdk_management_canister::{
 };
 use ic_chain_fusion_signer_api::{
     http::{HttpRequest, HttpResponse},
-    limits::{check_derivation_path, check_key_name, ingress_limit, IngressLimit},
+    limits::{
+        check_derivation_path, check_key_name, ingress_limit, IngressLimit,
+        MAX_MESSAGE_SIGNING_ARG_BYTES, MAX_PUBLIC_KEY_ARG_BYTES, MAX_SMALL_ARG_BYTES,
+        MAX_TRANSACTION_ARG_BYTES,
+    },
     methods::SignerMethods,
     metrics::get_metrics,
     std_canister_status,
@@ -44,7 +48,7 @@ use sign::{
 };
 use state::{read_config, read_state, set_config, PAYMENT_GUARD};
 
-use crate::guards::{caller_is_controller, caller_is_not_anonymous};
+use crate::guards::{arg_within_limits, caller_is_controller, caller_is_not_anonymous};
 
 mod convert;
 mod derivation_path;
@@ -94,7 +98,7 @@ pub fn config() -> Config {
 }
 
 /// Processes external HTTP requests.
-#[query]
+#[query(guard = "arg_within_limits::<MAX_SMALL_ARG_BYTES>")]
 #[allow(clippy::needless_pass_by_value)]
 #[must_use]
 pub fn http_request(request: HttpRequest) -> HttpResponse {
@@ -203,7 +207,10 @@ fn check_signing_args(derivation_path: &[Vec<u8>], key_name: &str) -> Result<(),
 ///
 /// # Panics
 /// - If the caller is the anonymous user.
-#[update(guard = "caller_is_not_anonymous")]
+#[update(
+    guard = "caller_is_not_anonymous",
+    guard = "arg_within_limits::<MAX_PUBLIC_KEY_ARG_BYTES>"
+)]
 pub async fn generic_caller_ecdsa_public_key(
     arg: EcdsaPublicKeyArgs,
     payment: Option<PaymentType>,
@@ -237,7 +244,10 @@ pub async fn generic_caller_ecdsa_public_key(
 ///
 /// # Panics
 /// - If the caller is the anonymous user.
-#[update(guard = "caller_is_not_anonymous")]
+#[update(
+    guard = "caller_is_not_anonymous",
+    guard = "arg_within_limits::<MAX_PUBLIC_KEY_ARG_BYTES>"
+)]
 pub async fn generic_sign_with_ecdsa(
     payment: Option<PaymentType>,
     arg: SignWithEcdsaArgs,
@@ -290,7 +300,10 @@ pub async fn generic_sign_with_ecdsa(
 ///
 /// # Panics
 /// - If the caller is the anonymous user.
-#[update(guard = "caller_is_not_anonymous")]
+#[update(
+    guard = "caller_is_not_anonymous",
+    guard = "arg_within_limits::<MAX_PUBLIC_KEY_ARG_BYTES>"
+)]
 pub async fn schnorr_public_key(
     arg: SchnorrPublicKeyArgs,
     payment: Option<PaymentType>,
@@ -345,7 +358,10 @@ pub async fn schnorr_public_key(
 ///
 /// # Panics
 /// - If the caller is the anonymous user.
-#[update(guard = "caller_is_not_anonymous")]
+#[update(
+    guard = "caller_is_not_anonymous",
+    guard = "arg_within_limits::<MAX_MESSAGE_SIGNING_ARG_BYTES>"
+)]
 pub async fn schnorr_sign(
     arg: SignWithSchnorrArgs,
     payment: Option<PaymentType>,
@@ -377,7 +393,10 @@ pub async fn schnorr_sign(
 ///
 /// # Panics
 /// - If the caller is the anonymous user.
-#[update(guard = "caller_is_not_anonymous")]
+#[update(
+    guard = "caller_is_not_anonymous",
+    guard = "arg_within_limits::<MAX_SMALL_ARG_BYTES>"
+)]
 pub async fn eth_address(
     request: EthAddressRequest,
     payment: Option<PaymentType>,
@@ -406,7 +425,10 @@ pub async fn eth_address(
 ///
 /// # Panics
 /// - If the caller is the anonymous user.
-#[update(guard = "caller_is_not_anonymous")]
+#[update(
+    guard = "caller_is_not_anonymous",
+    guard = "arg_within_limits::<MAX_SMALL_ARG_BYTES>"
+)]
 pub async fn eth_address_of_caller(
     payment: Option<PaymentType>,
 ) -> Result<EthAddressResponse, EthAddressError> {
@@ -438,7 +460,10 @@ pub async fn eth_address_of_caller(
 ///
 /// # Panics
 /// - If the caller is the anonymous user.
-#[update(guard = "caller_is_not_anonymous")]
+#[update(
+    guard = "caller_is_not_anonymous",
+    guard = "arg_within_limits::<MAX_TRANSACTION_ARG_BYTES>"
+)]
 pub async fn eth_sign_transaction(
     req: EthSignTransactionRequest,
     payment: Option<PaymentType>,
@@ -475,7 +500,10 @@ pub async fn eth_sign_transaction(
 ///
 /// # Panics
 /// - If the caller is the anonymous user.
-#[update(guard = "caller_is_not_anonymous")]
+#[update(
+    guard = "caller_is_not_anonymous",
+    guard = "arg_within_limits::<MAX_MESSAGE_SIGNING_ARG_BYTES>"
+)]
 pub async fn eth_personal_sign(
     request: EthPersonalSignRequest,
     payment: Option<PaymentType>,
@@ -504,7 +532,10 @@ pub async fn eth_personal_sign(
 ///
 /// # Panics
 /// - If the caller is the anonymous user.
-#[update(guard = "caller_is_not_anonymous")]
+#[update(
+    guard = "caller_is_not_anonymous",
+    guard = "arg_within_limits::<MAX_SMALL_ARG_BYTES>"
+)]
 pub async fn eth_sign_prehash(
     req: EthSignPrehashRequest,
     payment: Option<PaymentType>,
@@ -535,7 +566,10 @@ pub async fn eth_sign_prehash(
 ///
 /// # Panics
 /// - If the caller is the anonymous user.
-#[update(guard = "caller_is_not_anonymous")]
+#[update(
+    guard = "caller_is_not_anonymous",
+    guard = "arg_within_limits::<MAX_SMALL_ARG_BYTES>"
+)]
 pub async fn btc_caller_address(
     params: GetAddressRequest,
     payment: Option<PaymentType>, /* Note: Do NOT use underscore, please, so that the underscore
@@ -573,7 +607,10 @@ pub async fn btc_caller_address(
 ///
 /// # Panics
 /// - If the caller is the anonymous user.
-#[update(guard = "caller_is_not_anonymous")]
+#[update(
+    guard = "caller_is_not_anonymous",
+    guard = "arg_within_limits::<MAX_SMALL_ARG_BYTES>"
+)]
 pub async fn btc_caller_balance(
     params: GetBalanceRequest,
     payment: Option<PaymentType>, /* Note: Do NOT use underscore, please, so that the underscore
@@ -651,7 +688,10 @@ async fn sign_btc_transaction_p2wpkh(
 ///
 /// # Panics
 /// - If the caller is the anonymous user.
-#[update(guard = "caller_is_not_anonymous")]
+#[update(
+    guard = "caller_is_not_anonymous",
+    guard = "arg_within_limits::<MAX_TRANSACTION_ARG_BYTES>"
+)]
 pub async fn btc_caller_sign(
     params: SendBtcRequest,
     payment: Option<PaymentType>,
@@ -692,7 +732,10 @@ pub async fn btc_caller_sign(
 ///
 /// # Panics
 /// - If the caller is the anonymous user.
-#[update(guard = "caller_is_not_anonymous")]
+#[update(
+    guard = "caller_is_not_anonymous",
+    guard = "arg_within_limits::<MAX_SMALL_ARG_BYTES>"
+)]
 pub async fn btc_sign_prehash(
     req: BtcSignPrehashRequest,
     payment: Option<PaymentType>,
@@ -742,7 +785,10 @@ pub async fn btc_sign_prehash(
 ///
 /// # Panics
 /// - If the caller is the anonymous user.
-#[update(guard = "caller_is_not_anonymous")]
+#[update(
+    guard = "caller_is_not_anonymous",
+    guard = "arg_within_limits::<MAX_TRANSACTION_ARG_BYTES>"
+)]
 pub async fn btc_caller_send(
     params: SendBtcRequest,
     payment: Option<PaymentType>,
