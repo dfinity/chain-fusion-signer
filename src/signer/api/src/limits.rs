@@ -10,6 +10,11 @@
 //! There are two layers.  [`ingress_limit`] bounds the raw message before the
 //! signer pays to induct it, but it only applies to ingress; [`check_derivation_path`] and
 //! [`check_key_name`] bound what the signer forwards, whatever the message arrived on.
+//!
+//! [`check_arg`] holds calls from other canisters to the same size limits, and bounds the
+//! Candid header of every method's argument, whatever the message arrived on.
+
+use candid::{de::IDLDeserialize, DecoderConfig};
 
 /// How large a Candid argument a method accepts over ingress.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -169,6 +174,51 @@ pub fn check_key_name(name: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// The maximum number of entries in the Candid type table of a method's argument.
+///
+/// The largest any method needs is 16, for a Bitcoin transaction request paid by a patron in
+/// tokens.  The rest leaves room for encoders that write the same types as more entries, and
+/// for fields being added later.
+pub const MAX_ARG_TYPE_TABLE_LEN: usize = 64;
+
+/// The maximum size, in bytes, of the Candid header of a method's argument: the type table and
+/// the argument types, which come before the values.
+///
+/// The largest any method needs is 192 bytes, for the same request as
+/// [`MAX_ARG_TYPE_TABLE_LEN`].  This leaves the same kind of room.
+pub const MAX_ARG_HEADER_BYTES: usize = 1024;
+
+/// Checks that a method's Candid argument is within its size limit and that its header is
+/// within [`MAX_ARG_TYPE_TABLE_LEN`] and [`MAX_ARG_HEADER_BYTES`].
+///
+/// `max_bytes` is the method's [`ingress_limit`].  Message inspection enforces it for ingress
+/// only; checking it here enforces it for calls from other canisters as well.  Only the header
+/// is read; the values are left to the method's own decoding.
+///
+/// An empty argument is accepted, as the methods read it as `()`.
+///
+/// # Errors
+/// - If the argument is larger than `max_bytes`.
+/// - If its header does not parse within the limits.
+pub fn check_arg(arg: &[u8], max_bytes: usize) -> Result<(), String> {
+    if arg.len() > max_bytes {
+        return Err(format!(
+            "argument is {} bytes, the maximum is {max_bytes}",
+            arg.len()
+        ));
+    }
+    if arg.is_empty() {
+        return Ok(());
+    }
+    let mut config = DecoderConfig::new();
+    config
+        .set_max_type_len(MAX_ARG_TYPE_TABLE_LEN)
+        .set_max_header_len(MAX_ARG_HEADER_BYTES);
+    IDLDeserialize::new_with_config(arg, &config)
+        .map(|_| ())
+        .map_err(|err| format!("argument header is not within the limits: {err}"))
+}
+
 #[cfg(test)]
 mod ingress_tests {
     use super::{
@@ -308,10 +358,10 @@ mod forwarding_tests {
     };
 
     /// The Solana packet size, which bounds a Solana transaction message.
-    const SOLANA_PACKET_BYTES: usize = 1232;
+    pub(super) const SOLANA_PACKET_BYTES: usize = 1232;
 
     /// A derivation path that saturates both the element count and the byte budget.
-    fn largest_permitted_path() -> Vec<Vec<u8>> {
+    pub(super) fn largest_permitted_path() -> Vec<Vec<u8>> {
         let per = MAX_DERIVATION_PATH_BYTES / MAX_DERIVATION_PATH_ELEMENTS;
         let mut path = vec![vec![0u8; per]; MAX_DERIVATION_PATH_ELEMENTS];
         let used: usize = path.iter().map(Vec::len).sum();
@@ -323,7 +373,7 @@ mod forwarding_tests {
     /// The real payment type, with its largest variant: a patron paying in tokens, naming a
     /// ledger and a patron account with a full subaccount.  Candid writes the whole type table
     /// whatever the value, so a stand-in type would under-count.
-    fn largest_payment() -> Option<PaymentType> {
+    pub(super) fn largest_payment() -> Option<PaymentType> {
         let principal = Principal::self_authenticating(b"maximum-length principal");
         Some(PaymentType::PatronPaysIcrc2Tokens(PatronPaysIcrc2Tokens {
             ledger: principal.clone(),
@@ -501,5 +551,333 @@ mod forwarding_tests {
     #[test]
     fn oversized_key_names_are_rejected() {
         assert!(check_key_name(&"k".repeat(MAX_KEY_NAME_BYTES + 1)).is_err());
+    }
+}
+
+#[cfg(test)]
+mod arg_tests {
+    use candid::{de::IDLDeserialize, Encode, Nat, Principal};
+    use ic_cdk_bitcoin_canister::{Network as BitcoinNetwork, OutPoint, Txid, Utxo};
+    use ic_cdk_management_canister::{
+        Bip341, EcdsaCurve, EcdsaKeyId, EcdsaPublicKeyArgs, SchnorrAlgorithm, SchnorrAux,
+        SchnorrKeyId, SchnorrPublicKeyArgs, SignWithEcdsaArgs, SignWithSchnorrArgs,
+    };
+    use serde_bytes::ByteBuf;
+
+    use super::{
+        check_arg,
+        forwarding_tests::{largest_payment, largest_permitted_path, SOLANA_PACKET_BYTES},
+        ingress_limit, IngressLimit, MAX_ARG_HEADER_BYTES, MAX_ARG_TYPE_TABLE_LEN,
+        MAX_KEY_NAME_BYTES, MAX_TRANSACTION_ARG_BYTES,
+    };
+    use crate::{
+        http::HttpRequest,
+        types::{
+            bitcoin::{
+                BitcoinAddressType, BtcSignPrehashRequest, BtcTxOutput, GetAddressRequest,
+                GetBalanceRequest, SendBtcRequest,
+            },
+            eth::{
+                EthAddressRequest, EthPersonalSignRequest, EthSignPrehashRequest,
+                EthSignTransactionRequest,
+            },
+        },
+    };
+
+    /// The size limit of `method`.
+    fn max_bytes(method: &str) -> usize {
+        match ingress_limit(method) {
+            IngressLimit::AtMost(max_bytes) => max_bytes,
+            IngressLimit::Unknown => panic!("{method} has no size limit"),
+        }
+    }
+
+    fn assert_accepted(method: &str, arg: &[u8]) {
+        if let Err(err) = check_arg(arg, max_bytes(method)) {
+            panic!("The argument of {method} should be accepted: {err}");
+        }
+    }
+
+    fn push_leb128(bytes: &mut Vec<u8>, mut n: usize) {
+        loop {
+            let low_bits = u8::try_from(n & 0x7f).expect("seven bits fit in a byte");
+            n >>= 7;
+            if n == 0 {
+                bytes.push(low_bits);
+                return;
+            }
+            bytes.push(low_bits | 0x80);
+        }
+    }
+
+    /// A single `null` argument after a type table of `entries` entries that it does not use.
+    fn null_with_unused_entries(entries: usize) -> Vec<u8> {
+        let mut bytes = b"DIDL".to_vec();
+        push_leb128(&mut bytes, entries);
+        for _ in 0..entries {
+            // `vec null`
+            bytes.extend([0x6d, 0x7f]);
+        }
+        // One argument, of type `null`.
+        bytes.extend([0x01, 0x7f]);
+        bytes
+    }
+
+    /// The same argument after a type table of one unused record with `fields` fields, so the
+    /// header grows while the type table keeps one entry.
+    fn null_with_an_unused_record(fields: usize) -> Vec<u8> {
+        let mut bytes = b"DIDL\x01\x6c".to_vec();
+        push_leb128(&mut bytes, fields);
+        for id in 0..fields {
+            push_leb128(&mut bytes, id);
+            // `null`
+            bytes.push(0x7f);
+        }
+        bytes.extend([0x01, 0x7f]);
+        bytes
+    }
+
+    /// The largest arguments of the threshold key methods are accepted.
+    ///
+    /// Each carries the payment type's largest variant, which has the largest type table, and
+    /// the largest values the other limits allow.
+    #[test]
+    fn the_largest_threshold_key_arguments_are_accepted() {
+        let canister_id = Some(Principal::management_canister());
+        let payment = largest_payment();
+        let ecdsa_key_id = EcdsaKeyId {
+            curve: EcdsaCurve::Secp256k1,
+            name: "k".repeat(MAX_KEY_NAME_BYTES),
+        };
+        let schnorr_key_id = SchnorrKeyId {
+            algorithm: SchnorrAlgorithm::Ed25519,
+            name: "k".repeat(MAX_KEY_NAME_BYTES),
+        };
+        assert_accepted(
+            "generic_caller_ecdsa_public_key",
+            &Encode!(
+                &EcdsaPublicKeyArgs {
+                    canister_id,
+                    derivation_path: largest_permitted_path(),
+                    key_id: ecdsa_key_id.clone(),
+                },
+                &payment
+            )
+            .unwrap(),
+        );
+        assert_accepted(
+            "generic_sign_with_ecdsa",
+            &Encode!(
+                &payment,
+                &SignWithEcdsaArgs {
+                    message_hash: vec![0xffu8; 32],
+                    derivation_path: largest_permitted_path(),
+                    key_id: ecdsa_key_id,
+                }
+            )
+            .unwrap(),
+        );
+        assert_accepted(
+            "schnorr_public_key",
+            &Encode!(
+                &SchnorrPublicKeyArgs {
+                    canister_id,
+                    derivation_path: largest_permitted_path(),
+                    key_id: schnorr_key_id.clone(),
+                },
+                &payment
+            )
+            .unwrap(),
+        );
+        assert_accepted(
+            "schnorr_sign",
+            &Encode!(
+                &SignWithSchnorrArgs {
+                    message: vec![0xffu8; SOLANA_PACKET_BYTES],
+                    derivation_path: largest_permitted_path(),
+                    key_id: schnorr_key_id,
+                    aux: Some(SchnorrAux::Bip341(Bip341 {
+                        merkle_root_hash: vec![0xffu8; 32],
+                    })),
+                },
+                &payment
+            )
+            .unwrap(),
+        );
+    }
+
+    /// The largest arguments of the Ethereum methods are accepted.
+    #[test]
+    fn the_largest_ethereum_arguments_are_accepted() {
+        let canister_id = Some(Principal::management_canister());
+        let payment = largest_payment();
+        let max = Nat::from(u128::MAX);
+        assert_accepted(
+            "eth_address",
+            &Encode!(
+                &EthAddressRequest {
+                    principal: canister_id,
+                },
+                &payment
+            )
+            .unwrap(),
+        );
+        assert_accepted("eth_address_of_caller", &Encode!(&payment).unwrap());
+        assert_accepted(
+            "eth_sign_transaction",
+            &Encode!(
+                &EthSignTransactionRequest {
+                    chain_id: max.clone(),
+                    to: format!("0x{}", "f".repeat(40)),
+                    gas: max.clone(),
+                    max_fee_per_gas: max.clone(),
+                    max_priority_fee_per_gas: max.clone(),
+                    value: max.clone(),
+                    nonce: max,
+                    data: Some(format!("0x{}", "ff".repeat(16_000))),
+                },
+                &payment
+            )
+            .unwrap(),
+        );
+        assert_accepted(
+            "eth_personal_sign",
+            &Encode!(
+                &EthPersonalSignRequest {
+                    message: format!("0x{}", "ff".repeat(4000)),
+                },
+                &payment
+            )
+            .unwrap(),
+        );
+        assert_accepted(
+            "eth_sign_prehash",
+            &Encode!(
+                &EthSignPrehashRequest {
+                    hash: format!("0x{}", "ff".repeat(32)),
+                },
+                &payment
+            )
+            .unwrap(),
+        );
+    }
+
+    /// The largest arguments of the Bitcoin methods and of `http_request` are accepted.
+    #[test]
+    fn the_largest_bitcoin_and_http_arguments_are_accepted() {
+        let payment = largest_payment();
+        let utxo = Utxo {
+            outpoint: OutPoint {
+                txid: Txid::from([0xffu8; 32]),
+                vout: u32::MAX,
+            },
+            value: u64::MAX,
+            height: u32::MAX,
+        };
+        let output = || BtcTxOutput {
+            destination_address: format!("bc1p{}", "q".repeat(58)),
+            sent_satoshis: u64::MAX,
+        };
+        let btc_request = SendBtcRequest {
+            network: BitcoinNetwork::Mainnet,
+            address_type: BitcoinAddressType::P2WPKH,
+            utxos_to_spend: vec![utxo; 600],
+            fee_satoshis: Some(u64::MAX),
+            outputs: vec![output(), output()],
+        };
+        let digest = format!("0x{}", "ff".repeat(32));
+        assert_accepted(
+            "btc_caller_address",
+            &Encode!(
+                &GetAddressRequest {
+                    network: BitcoinNetwork::Mainnet,
+                    address_type: BitcoinAddressType::P2WPKH,
+                },
+                &payment
+            )
+            .unwrap(),
+        );
+        assert_accepted(
+            "btc_caller_balance",
+            &Encode!(
+                &GetBalanceRequest {
+                    network: BitcoinNetwork::Mainnet,
+                    address_type: BitcoinAddressType::P2WPKH,
+                    min_confirmations: Some(u32::MAX),
+                },
+                &payment
+            )
+            .unwrap(),
+        );
+        for method in ["btc_caller_sign", "btc_caller_send"] {
+            assert_accepted(method, &Encode!(&btc_request, &payment).unwrap());
+        }
+        assert_accepted(
+            "btc_sign_prehash",
+            &Encode!(&BtcSignPrehashRequest { hash: digest }, &payment).unwrap(),
+        );
+        assert_accepted(
+            "http_request",
+            &Encode!(&HttpRequest {
+                method: "GET".to_string(),
+                url: "/metrics?format=prometheus".to_string(),
+                headers: vec![
+                    ("accept".to_string(), "text/plain".to_string()),
+                    ("user-agent".to_string(), "x".repeat(256)),
+                ],
+                body: ByteBuf::new(),
+            })
+            .unwrap(),
+        );
+    }
+
+    /// An empty argument is accepted, as the methods read it as `()`.
+    #[test]
+    fn an_empty_argument_is_accepted() {
+        assert_eq!(check_arg(&[], MAX_TRANSACTION_ARG_BYTES), Ok(()));
+    }
+
+    /// An argument one byte over the size limit is refused, and one at the limit is not.
+    #[test]
+    fn the_size_limit_is_inclusive() {
+        let mut arg = Encode!(&"x".repeat(MAX_TRANSACTION_ARG_BYTES)).unwrap();
+        arg.truncate(MAX_TRANSACTION_ARG_BYTES);
+        let mut over = arg.clone();
+        over.push(0);
+        assert_eq!(check_arg(&arg, MAX_TRANSACTION_ARG_BYTES), Ok(()));
+        assert!(check_arg(&over, MAX_TRANSACTION_ARG_BYTES).is_err());
+    }
+
+    /// A type table with more entries than the limit is refused, although Candid's default
+    /// limits accept it.
+    #[test]
+    fn a_type_table_over_the_limit_is_refused() {
+        let at_limit = null_with_unused_entries(MAX_ARG_TYPE_TABLE_LEN);
+        assert_eq!(check_arg(&at_limit, MAX_TRANSACTION_ARG_BYTES), Ok(()));
+        let over_limit = null_with_unused_entries(MAX_ARG_TYPE_TABLE_LEN + 1);
+        assert!(IDLDeserialize::new(&over_limit).is_ok());
+        assert!(
+            check_arg(&over_limit, MAX_TRANSACTION_ARG_BYTES).is_err(),
+            "A type table over the limit should be refused."
+        );
+    }
+
+    /// A header longer than the limit is refused, although Candid's default limits accept it.
+    #[test]
+    fn a_header_over_the_limit_is_refused() {
+        let mut fields = 0;
+        while null_with_an_unused_record(fields + 1).len() <= MAX_ARG_HEADER_BYTES {
+            fields += 1;
+        }
+        let at_limit = null_with_an_unused_record(fields);
+        assert_eq!(check_arg(&at_limit, MAX_TRANSACTION_ARG_BYTES), Ok(()));
+        let over_limit = null_with_an_unused_record(fields + 1);
+        assert!(over_limit.len() > MAX_ARG_HEADER_BYTES);
+        assert!(IDLDeserialize::new(&over_limit).is_ok());
+        assert!(
+            check_arg(&over_limit, MAX_TRANSACTION_ARG_BYTES).is_err(),
+            "A header of {} bytes should be refused.",
+            over_limit.len()
+        );
     }
 }
