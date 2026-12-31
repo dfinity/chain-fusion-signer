@@ -188,6 +188,21 @@ pub const MAX_ARG_TYPE_TABLE_LEN: usize = 64;
 /// [`MAX_ARG_TYPE_TABLE_LEN`].  This leaves the same kind of room.
 pub const MAX_ARG_HEADER_BYTES: usize = 1024;
 
+/// Checks that a method's Candid argument of `len` bytes is within its size limit, `max_bytes`.
+///
+/// This needs only the length, so it can run before the argument is copied.
+///
+/// # Errors
+/// - If `len` is larger than `max_bytes`.
+pub fn check_arg_size(len: usize, max_bytes: usize) -> Result<(), String> {
+    if len > max_bytes {
+        return Err(format!(
+            "argument is {len} bytes, the maximum is {max_bytes}"
+        ));
+    }
+    Ok(())
+}
+
 /// Checks that a method's Candid argument is within its size limit and that its header is
 /// within [`MAX_ARG_TYPE_TABLE_LEN`] and [`MAX_ARG_HEADER_BYTES`].
 ///
@@ -201,12 +216,7 @@ pub const MAX_ARG_HEADER_BYTES: usize = 1024;
 /// - If the argument is larger than `max_bytes`.
 /// - If its header does not parse within the limits.
 pub fn check_arg(arg: &[u8], max_bytes: usize) -> Result<(), String> {
-    if arg.len() > max_bytes {
-        return Err(format!(
-            "argument is {} bytes, the maximum is {max_bytes}",
-            arg.len()
-        ));
-    }
+    check_arg_size(arg.len(), max_bytes)?;
     if arg.is_empty() {
         return Ok(());
     }
