@@ -1,4 +1,5 @@
 mod anonymous_ingress;
+mod argument_limits;
 mod bitcoin;
 mod canister;
 mod canister_status;

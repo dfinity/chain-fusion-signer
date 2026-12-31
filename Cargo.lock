@@ -3082,6 +3082,7 @@ dependencies = [
  "ic-papi-api",
  "ic-papi-guard",
  "ic-stable-structures",
+ "ic0",
  "k256",
  "lazy_static",
  "pocket-ic",
